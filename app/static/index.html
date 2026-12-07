@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Collection Ranker</title><link rel="icon" href="data:,">
+<style>
+:root{--ink:#111;--mut:#6b6b6b;--line:#e4e4e4;--bg:#fafafa;--acc:#0a0a0a;--ok:#1f7a4d;--prob:#4f9d74;--part:#c48a12;--unk:#8a8f98;--bad:#b3261e}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg)}
+aside{position:fixed;left:0;top:0;bottom:0;width:230px;background:#fff;border-right:1px solid var(--line);padding:18px;overflow:auto}
+aside h1{font-size:15px;letter-spacing:.08em;text-transform:uppercase;margin:0 0 16px}
+main{margin-left:230px;padding:22px 30px}
+.cl{padding:7px 9px;border-radius:6px;cursor:pointer}.cl.on,.cl:hover{background:#f0f0f0}
+button{font:inherit;border:1px solid var(--ink);background:var(--ink);color:#fff;border-radius:6px;padding:6px 12px;cursor:pointer}
+button.ghost{background:#fff;color:var(--ink)}button.sm{padding:3px 8px;font-size:12px}
+input,select,textarea{font:inherit;border:1px solid #ccc;border-radius:6px;padding:6px 8px;background:#fff}
+textarea{width:100%;min-height:110px}
+nav{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:10px 0 18px}
+nav a{padding:8px 12px;cursor:pointer;color:var(--mut);border-bottom:2px solid transparent}nav a.on{color:var(--ink);border-color:var(--ink)}
+.panel{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;color:var(--mut);font-weight:600}
+.pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;color:#fff;white-space:nowrap}
+.s-confirmed_match{background:var(--ok)}.s-probable_match{background:var(--prob)}.s-alternative_match{background:#2f6f9f}
+.s-partial_match,.s-modification_match{background:var(--part)}.s-unknown{background:var(--unk)}
+.s-probable_non_match{background:#d0645d}.s-confirmed_non_match{background:var(--bad)}
+.cat-qualified{color:var(--ok)}.cat-conditional{color:var(--part)}.cat-disqualified{color:var(--bad)}
+.score{font-size:22px;font-weight:600}.mut{color:var(--mut)}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.bar{height:6px;background:#eee;border-radius:3px;position:relative;width:120px}.bar i{position:absolute;height:6px;background:#bbb;border-radius:3px}.bar b{position:absolute;width:2px;height:10px;top:-2px;background:#000}
+.gem{background:#fff6d6;border:1px solid #f0d27a;border-radius:6px;padding:2px 7px;font-size:12px}
+pre.cm{white-space:pre-wrap;background:#f6f6f6;padding:10px;border-radius:6px;margin:6px 0}
+.hide{display:none}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+details summary{cursor:pointer}.small{font-size:12px}
+</style></head><body>
+<aside><h1>Collection Ranker</h1>
+<div id="clients"></div>
+<div class="row" style="margin-top:12px"><input id="newname" placeholder="Client name" style="width:130px"><button class="sm" onclick="newClient()">Add</button></div>
+<p class="small mut" style="margin-top:24px">Evaluator: <select id="evaluator"><option value="">auto</option><option value="claude">Claude</option><option value="rules">Rules (offline)</option></select></p>
+</aside>
+<main><div id="empty" class="mut">Create or pick a client to begin.</div>
+<div id="app" class="hide">
+<div class="row" style="justify-content:space-between"><h2 id="cname" style="margin:0"></h2>
+<button class="ghost sm" onclick="delClient()">Delete client data</button></div>
+<nav id="tabs"></nav>
+
+<section data-tab="Profile">
+ <div class="grid2"><div class="panel"><h3>Add client information</h3>
+  <div class="row"><input id="docname" placeholder="Source (e.g. Consult notes)"><input id="docdate" type="date"></div>
+  <p><textarea id="doctext" placeholder="Paste notes, emails, texts, transcripts..."></textarea></p>
+  <div class="row"><input type="file" id="docfile" accept=".txt,.md,.pdf,.docx,.eml"><button onclick="addDoc()">Save</button>
+  <button class="ghost" onclick="extract()">Extract criteria with AI</button></div><div id="docs" class="small mut"></div></div>
+  <div class="panel"><h3>Conflicts and history</h3><div id="conflicts"></div><div id="history" class="small mut"></div></div></div>
+ <div class="panel"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Criteria</h3>
+  <div class="row"><button class="ghost sm" onclick="addCrit()">Add criterion</button><button class="sm" onclick="saveCrit()">Save criteria</button></div></div>
+  <p class="small mut">Inferred items are not scored until you tick Confirmed. Same overlap group = shared weight. Deal breakers are phrased as what to avoid.</p>
+  <table><thead><tr><th>Confirmed</th><th>Criterion</th><th>Class</th><th>Weight</th><th>Overlap group</th><th>Source</th><th></th></tr></thead><tbody id="crit"></tbody></table></div>
+ <div class="panel"><h3>Scoring settings</h3><div class="row">Comment threshold <input id="thr" type="number" min="0" max="100" style="width:70px">%
+  Unknown prior <input id="prior" type="number" min="0" max="100" style="width:70px">% <button class="sm" onclick="saveCfg()">Save</button></div></div>
+</section>
+
+<section data-tab="Listings">
+ <div class="grid2"><div class="panel"><h3>Import a batch</h3><p class="small mut">MLS CSV or Excel export of the Collection's listings, or an MLS PDF report.</p>
+  <div class="row"><input type="file" id="lfile" accept=".csv,.xlsx,.pdf"><button onclick="upload()">Import</button></div><div id="mapinfo" class="small mut"></div></div>
+  <div class="panel"><h3>Paste</h3><p class="small mut">Paste Collection or listing page text. AI splits it into listings; tick single to save as one listing as-is.</p>
+  <textarea id="ptext"></textarea><div class="row"><input id="paddr" placeholder="Address (single)"><label><input type="checkbox" id="psingle"> single</label><button onclick="paste()">Add</button></div></div></div>
+ <div class="panel"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Listings in this Collection</h3><button onclick="analyze()">Analyze all</button></div><div id="ltable"></div></div>
+</section>
+
+<section data-tab="Rankings"><div class="row" style="margin-bottom:10px"><button class="ghost sm" onclick="dl('export.csv')">Export CSV</button>
+ <button class="ghost sm" onclick="window.open(api('report'))">Client report (print to PDF)</button>
+ <select id="filter" onchange="renderRank()"><option value="">All</option><option>qualified</option><option>conditional</option><option>disqualified</option></select></div>
+ <div id="rank"></div></section>
+
+<section data-tab="Compare"><p class="small mut">Tick properties in Rankings to compare (defaults to the top 4).</p><div class="panel" style="overflow:auto"><div id="matrix"></div></div></section>
+
+<section data-tab="Compass comments"><div class="panel"><p>Properties at or above the threshold get a comment ready to paste into the Compass Collection. <button class="ghost sm" onclick="dl('comments.csv')">Download all</button></p><div id="comments"></div></div></section>
+
+<section data-tab="What-if"><div class="panel"><p class="small mut">Temporary changes. Nothing is saved.</p><div id="wi"></div><button onclick="runWhatIf()">Run scenario</button></div><div id="wires"></div></section>
+
+<section data-tab="Feedback"><div class="panel"><h3>Capture client feedback</h3><div class="row"><select id="fbl"></select>
+ <select id="fbmark"><option value="">(no status)</option><option>toured</option><option>favorite</option><option>rejected</option><option>considering</option></select></div>
+ <p><textarea id="fbtext" placeholder="Loved the kitchen, yard too small..."></textarea></p><div class="row"><button onclick="addFb()">Save feedback</button><button class="ghost" onclick="propose()">Propose criteria changes (AI)</button></div>
+ <div id="proposals"></div><div id="fblist" class="small"></div></div></section>
+</div></main>
+<script>
+const TABS=["Profile","Listings","Rankings","Compare","Compass comments","What-if","Feedback"];
+const CLS=["mandatory","deal_breaker","strong","moderate","nice_to_have","inferred","flexible"];
+const ST={confirmed_match:"Confirmed",probable_match:"Probable",alternative_match:"Alternative",partial_match:"Partial",modification_match:"With modification",unknown:"Unknown",probable_non_match:"Probable miss",confirmed_non_match:"Confirmed miss"};
+let cid=null, C=null, R=null, picked=new Set(), tab="Profile";
+const $=id=>document.getElementById(id), esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const api=p=>`/api/clients/${cid}/${p}`, pct=x=>x==null?"–":Math.round(x*100)+"%";
+async function j(url,opt={}){const r=await fetch(url,opt);if(!r.ok){const t=await r.text();alert(t);throw t}return r.headers.get("content-type")?.includes("json")?r.json():r.text()}
+const jpost=(u,b,m="POST")=>j(u,{method:m,headers:{"content-type":"application/json"},body:JSON.stringify(b)});
+function dl(p){window.location=api(p)}
+async function loadClients(){const cs=await j("/api/clients");$("clients").innerHTML=cs.map(c=>`<div class="cl ${c.id==cid?"on":""}" onclick="pick('${c.id}')">${esc(c.name)}</div>`).join("")||'<p class="mut small">No clients yet</p>'}
+async function newClient(){const n=$("newname").value.trim();if(!n)return;const r=await jpost("/api/clients",{name:n});$("newname").value="";await loadClients();pick(r.id)}
+async function delClient(){if(!confirm("Permanently delete this client's data?"))return;await j(`/api/clients/${cid}`,{method:"DELETE"});cid=null;$("app").classList.add("hide");$("empty").classList.remove("hide");loadClients()}
+async function pick(id){cid=id;picked.clear();$("empty").classList.add("hide");$("app").classList.remove("hide");await loadClients();await refresh()}
+async function refresh(){C=await j(`/api/clients/${cid}`);R=await j(api("results"));$("cname").textContent=C.name;renderTabs();renderProfile();renderListings();renderRank();renderMatrix();renderComments();renderWhatIf();renderFb()}
+function renderTabs(){$("tabs").innerHTML=TABS.map(t=>`<a class="${t==tab?"on":""}" onclick="tab='${t}';renderTabs()">${t}</a>`).join("");document.querySelectorAll("section[data-tab]").forEach(s=>s.classList.toggle("hide",s.dataset.tab!=tab))}
+// ---- profile
+function renderProfile(){
+ $("docs").innerHTML=(C.documents||[]).map(d=>`<div>• ${esc(d.name)} ${esc(d.date||"")}</div>`).join("");
+ $("conflicts").innerHTML=(C.conflicts||[]).length?C.conflicts.map(c=>`<p>⚠ ${esc(c)}</p>`).join(""):'<p class="mut small">No conflicts flagged.</p>';
+ $("history").innerHTML=(C.history||[]).slice(0,12).map(h=>{const c=JSON.parse(h.change);return `<div>${h.created.slice(0,16)} ${esc(c.action)} ${esc((c.changes||c.added||[]).join("; "))}</div>`}).join("");
+ $("crit").innerHTML=C.criteria.map((c,i)=>`<tr><td><input type="checkbox" ${c.confirmed?"checked":""} onchange="C.criteria[${i}].confirmed=this.checked"></td>
+ <td><input value="${esc(c.name)}" style="width:220px" onchange="C.criteria[${i}].name=this.value"><details class="small"><summary class="mut">${c.explicit?"explicit":"inferred"} · details</summary>
+ <p><textarea style="min-height:50px" onchange="C.criteria[${i}].definition=this.value">${esc(c.definition)}</textarea></p>
+ <p>Listing phrases (comma separated)<br><input style="width:100%" value="${esc(c.positive_phrases.join(", "))}" onchange="C.criteria[${i}].positive_phrases=splitc(this.value)"></p>
+ <p>Contradicting phrases<br><input style="width:100%" value="${esc(c.negative_phrases.join(", "))}" onchange="C.criteria[${i}].negative_phrases=splitc(this.value)"></p>
+ <p>Acceptable alternatives<br><input style="width:100%" value="${esc(c.alternatives.join(", "))}" onchange="C.criteria[${i}].alternatives=splitc(this.value)"></p>
+ <p>MLS rules (field op value; one per line, e.g. bedrooms gte 3)<br><textarea style="min-height:40px" onchange="C.criteria[${i}].rules=parseRules(this.value)">${c.rules.map(r=>`${r.field} ${r.op} ${r.value}`).join("\n")}</textarea></p>
+ ${c.quote?`<p class="mut">“${esc(c.quote)}”</p>`:""}</details></td>
+ <td><select onchange="C.criteria[${i}].classification=this.value">${CLS.map(k=>`<option ${k==c.classification?"selected":""}>${k}</option>`).join("")}</select></td>
+ <td><input type="number" min="1" max="10" value="${c.weight}" style="width:56px" onchange="C.criteria[${i}].weight=+this.value"></td>
+ <td><input value="${esc(c.overlap_group||"")}" style="width:110px" onchange="C.criteria[${i}].overlap_group=this.value||null"></td>
+ <td class="small mut">${esc(c.source)}${c.source_date?"<br>"+esc(c.source_date):""}<br>AI conf ${pct(c.ai_confidence)}</td>
+ <td><button class="ghost sm" onclick="C.criteria.splice(${i},1);renderProfile()">✕</button></td></tr>`).join("")||'<tr><td colspan=7 class="mut">No criteria yet. Add notes and extract, or add manually.</td></tr>';
+ $("thr").value=Math.round(R.config.comment_threshold*100);$("prior").value=Math.round(R.config.unknown_prior*100);
+}
+const splitc=v=>v.split(",").map(s=>s.trim()).filter(Boolean);
+const parseRules=v=>v.split("\n").map(l=>l.trim().split(/\s+/)).filter(p=>p.length>=3).map(p=>({field:p[0],op:p[1],value:isNaN(+p.slice(2).join(" "))?p.slice(2).join(" "):+p[2]}));
+function addCrit(){C.criteria.push({id:Math.random().toString(16).slice(2,14),name:"New criterion",definition:"",classification:"moderate",weight:5,explicit:true,confirmed:true,source:"agent",quote:"",source_date:null,ai_confidence:1,alternatives:[],positive_phrases:[],negative_phrases:[],rules:[],overlap_group:null});renderProfile()}
+async function saveCrit(){await jpost(api("criteria"),C.criteria,"PUT");await refresh()}
+async function saveCfg(){await jpost(api("config"),{...R.config,comment_threshold:$("thr").value/100,unknown_prior:$("prior").value/100},"PUT");refresh()}
+async function addDoc(){const f=new FormData();f.append("name",$("docname").value);f.append("date",$("docdate").value);f.append("text",$("doctext").value);if($("docfile").files[0])f.append("file",$("docfile").files[0]);await j(api("documents"),{method:"POST",body:f});$("doctext").value="";refresh()}
+async function extract(){$("conflicts").innerHTML="Reading client materials...";const r=await j(api("extract"),{method:"POST"});await refresh();alert(`${r.added} criteria added. Review, confirm inferred items, then Save.`)}
+// ---- listings
+function renderListings(){$("ltable").innerHTML=`<table><thead><tr><th>Address</th><th>MLS</th><th>Price</th><th>Bd/Ba</th><th>Status</th><th>Analyzed</th><th></th></tr></thead><tbody>${R.results.map(r=>{const l=r.listing;return `<tr><td>${esc(l.address)}${r.stale?' <span class="small mut">(check freshness)</span>':""}</td><td>${esc(l.mls_number||"")}</td><td>${l.price?"$"+l.price.toLocaleString():""}</td><td>${l.bedrooms??"?"}/${l.bathrooms??"?"}</td><td>${esc(l.status||"")}</td><td>${r.analyzed?"✓":""}</td><td><button class="ghost sm" onclick="rmL('${l.id}')">Remove</button></td></tr>`}).join("")}</tbody></table>`}
+async function upload(){const f=new FormData();f.append("file",$("lfile").files[0]);$("mapinfo").textContent="Importing...";const r=await j(api("listings/upload"),{method:"POST",body:f});$("mapinfo").innerHTML=`${r.imported} imported. Mapped: ${esc(Object.entries(r.mapping).map(([a,b])=>a+"→"+b).join(", "))}. Unmapped columns are kept as features.`;refresh()}
+async function paste(){await jpost(api("listings/paste"),{text:$("ptext").value,single:$("psingle").checked,address:$("paddr").value});$("ptext").value="";refresh()}
+async function rmL(id){await j(api("listings/"+id),{method:"DELETE"});refresh()}
+async function analyze(){const ev=$("evaluator").value;const b=event.target;b.disabled=true;b.textContent="Analyzing...";try{const r=await j(api("analyze")+(ev?`?evaluator=${ev}`:""),{method:"POST"});alert(`${r.analyzed} analyzed with ${r.evaluator}${r.errors?`, ${r.errors} failed`:""}.`)}finally{b.disabled=false;b.textContent="Analyze all"}tab="Rankings";refresh()}
+// ---- rankings
+function crit(){return R.criteria.filter(c=>c.confirmed)}
+function rangeBar(s){return `<div class="bar" title="range ${pct(s.min_score)} to ${pct(s.max_score)}"><i style="left:${s.min_score*100}%;width:${(s.max_score-s.min_score)*100}%"></i><b style="left:${s.ranking*100}%"></b></div>`}
+function renderRank(){const f=$("filter").value;$("rank").innerHTML=R.results.filter(r=>!f||r.score.category==f).map(r=>{const s=r.score,l=r.listing;
+ const ev=crit().map(c=>({c,e:r.evaluations[c.id]||{status:"unknown",label:"Unknown"}}));
+ const fits=ev.filter(x=>["confirmed_match","probable_match","alternative_match"].includes(x.e.status)).map(x=>x.c.name);
+ const miss=ev.filter(x=>["partial_match","probable_non_match","confirmed_non_match","modification_match"].includes(x.e.status)).map(x=>x.c.name);
+ return `<div class="panel"><div class="row" style="justify-content:space-between"><div class="row"><input type="checkbox" ${picked.has(l.id)?"checked":""} onchange="this.checked?picked.add('${l.id}'):picked.delete('${l.id}');renderMatrix()">
+ <span class="score">#${s.rank}</span>${l.photo_url?`<img src="${esc(l.photo_url)}" style="height:54px;border-radius:4px">`:""}<div><b>${esc(l.address)}</b> ${l.listing_url?`<a href="${esc(l.listing_url)}" target=_blank class="small">listing</a>`:""}<br><span class="mut small">${esc(l.mls_number||"")} · ${l.price?"$"+l.price.toLocaleString():"price ?"} · ${esc(l.status||"")} · ${esc(r.mark)}</span></div></div>
+ <div class="row"><div><span class="score">${pct(s.ranking)}</span> <span class="cat-${s.category}">${s.category}</span>${rangeBar(s)}</div>
+ <div class="small mut">Mandatory ${s.mandatory_met}/${s.mandatory_total}<br>Complete ${pct(s.completeness)} · Conf ${pct(s.confidence)}</div></div></div>
+ ${r.analyzed?"":'<p class="mut">Not analyzed yet.</p>'}
+ ${s.disqualifiers.length?`<p class="cat-disqualified">Fails: ${esc(s.disqualifiers.join(", "))}</p>`:""}${s.conditions.length?`<p class="cat-conditional">Conditional: ${esc(s.conditions.join("; "))}</p>`:""}
+ ${r.hidden_gem.length?`<p>${r.hidden_gem.map(g=>`<span class="gem">Hidden gem: ${esc(g)}</span>`).join(" ")}</p>`:""}
+ <p class="small"><b>Fits:</b> ${esc(fits.join(", ")||"–")} &nbsp; <b>Compromises:</b> ${esc(miss.join(", ")||"–")}</p>
+ <details><summary class="small">Evidence, overrides and questions</summary><table class="small"><thead><tr><th>Criterion</th><th>Status</th><th>Conf</th><th>Evidence</th><th>Override</th></tr></thead><tbody>
+ ${ev.map(x=>`<tr><td>${esc(x.c.name)}<br><span class="mut">${x.c.classification} · w${x.c.weight}</span></td><td><span class="pill s-${x.e.status}">${ST[x.e.status]}</span>${x.e.overridden?" ✎":""}</td><td>${pct(x.e.confidence)}</td>
+ <td>${esc(x.e.explanation||"")}${x.e.evidence?`<br><i>“${esc(x.e.evidence)}”</i> <span class="mut">(${esc(x.e.evidence_source)})</span>`:""}${x.e.contradictions?`<br><b>Conflict:</b> ${esc(x.e.contradictions)}`:""}</td>
+ <td><select onchange="ovr('${l.id}','${x.c.id}',this.value)"><option value="">–</option>${Object.keys(ST).map(k=>`<option value="${k}">${ST[k]}</option>`).join("")}</select></td></tr>`).join("")}</tbody></table>
+ ${r.questions.length?`<p><b>Ask the listing agent</b> (highest impact first):</p><ol>${r.questions.map(q=>`<li>${esc(q.question)} <span class="mut">(${esc(q.criterion)})</span></li>`).join("")}</ol><button class="ghost sm" onclick="emailQs('${l.id}')">Draft email</button>`:""}
+ <p>Status: <select onchange="mark('${l.id}',this.value)">${["considering","favorite","toured","rejected"].map(m=>`<option ${m==r.mark?"selected":""}>${m}</option>`).join("")}</select>
+ Notes: <input style="width:50%" value="${esc(r.notes)}" onchange="note('${l.id}',this.value)"></p></details></div>`}).join("")||'<p class="mut">Import listings and run Analyze.</p>'}
+async function ovr(lid,crid,st){if(!st)return;const why=prompt("Reason / evidence for override:","Verified with listing agent");await jpost(api(`evaluations/${lid}/${crid}`),{status:st,explanation:why||"Agent override"},"PUT");refresh()}
+async function mark(lid,m){await jpost(api("listings/"+lid),{mark:m},"PUT")}
+async function note(lid,n){await jpost(api("listings/"+lid),{notes:n},"PUT")}
+function emailQs(lid){const r=R.results.find(x=>x.listing.id==lid);const body=`Hi,\n\nI have a buyer interested in ${r.listing.address}${r.listing.mls_number?" (MLS "+r.listing.mls_number+")":""}. Could you help with a few questions?\n\n${r.questions.map((q,i)=>`${i+1}. ${q.question}`).join("\n")}\n\nThank you!`;navigator.clipboard.writeText(body);alert("Email copied to clipboard:\n\n"+body)}
+// ---- compare
+function renderMatrix(){const rows=(picked.size?R.results.filter(r=>picked.has(r.listing.id)):R.results.filter(r=>r.analyzed).slice(0,4));if(!rows.length){$("matrix").innerHTML='<p class="mut">Nothing analyzed yet.</p>';return}
+ $("matrix").innerHTML=`<table class="small"><thead><tr><th>Criterion</th><th>Wt</th>${rows.map(r=>`<th>#${r.score.rank} ${esc(r.listing.address)}<br><span class="score" style="font-size:16px">${pct(r.score.ranking)}</span> <span class="cat-${r.score.category}">${r.score.category}</span></th>`).join("")}</tr></thead><tbody>
+ ${crit().map(c=>`<tr><td>${esc(c.name)}<br><span class="mut">${c.classification}</span></td><td>${c.weight}</td>${rows.map(r=>{const e=r.evaluations[c.id]||{status:"unknown",confidence:0};return `<td title="${esc(e.evidence||e.explanation||"")}"><span class="pill s-${e.status}">${ST[e.status]}</span><br><span class="mut">${pct(e.confidence)}</span></td>`}).join("")}</tr>`).join("")}</tbody></table>`}
+// ---- comments
+function renderComments(){const rows=R.results.filter(r=>r.comment);$("comments").innerHTML=rows.map(r=>`<div style="margin-bottom:14px"><b>#${r.score.rank} ${esc(r.listing.address)}</b> ${r.listing.listing_url?`<a href="${esc(r.listing.listing_url)}" target=_blank class="small">open in Compass</a>`:""}<pre class="cm" id="cm-${r.listing.id}">${esc(r.comment)}</pre><button class="sm" onclick="navigator.clipboard.writeText(document.getElementById('cm-${r.listing.id}').innerText);this.textContent='Copied'">Copy comment</button></div>`).join("")||`<p class="mut">No properties at or above ${pct(R.config.comment_threshold)} yet.</p>`}
+// ---- what-if
+let WI=null;function renderWhatIf(){WI=JSON.parse(JSON.stringify(R.criteria));$("wi").innerHTML=`<table class="small"><thead><tr><th>Criterion</th><th>Class</th><th>Weight</th><th>MLS rules</th></tr></thead><tbody>${WI.map((c,i)=>`<tr><td><label><input type="checkbox" ${c.confirmed?"checked":""} onchange="WI[${i}].confirmed=this.checked"> ${esc(c.name)}</label></td><td><select onchange="WI[${i}].classification=this.value">${CLS.map(k=>`<option ${k==c.classification?"selected":""}>${k}</option>`).join("")}</select></td><td><input type="number" min=1 max=10 value="${c.weight}" style="width:56px" onchange="WI[${i}].weight=+this.value"></td><td><input value="${esc(c.rules.map(r=>`${r.field} ${r.op} ${r.value}`).join("; "))}" onchange="WI[${i}].rules=parseRules(this.value.split(';').join('\\n'))" placeholder="price lte 650000"></td></tr>`).join("")}</tbody></table>`}
+async function runWhatIf(){const r=await jpost(api("whatif"),{criteria:WI});const unlocked=r.results.filter(x=>x.delta&&x.delta.category_before!=="qualified"&&x.score.category==="qualified").length;
+ $("wires").innerHTML=`<div class="panel"><p><b>${unlocked}</b> additional properties become fully qualified under this scenario.</p><table><thead><tr><th>Rank</th><th>Move</th><th>Address</th><th>Match</th><th>Category</th></tr></thead><tbody>${r.results.map(x=>`<tr><td>${x.score.rank}</td><td>${x.delta?(x.delta.rank>0?"▲"+x.delta.rank:x.delta.rank<0?"▼"+(-x.delta.rank):"–"):""}</td><td>${esc(x.listing.address)}</td><td>${pct(x.score.ranking)}</td><td class="cat-${x.score.category}">${x.score.category}${x.delta&&x.delta.category_before!=x.score.category?` <span class="mut">(was ${x.delta.category_before})</span>`:""}</td></tr>`).join("")}</tbody></table></div>`}
+// ---- feedback
+function renderFb(){$("fbl").innerHTML='<option value="">General</option>'+R.results.map(r=>`<option value="${r.listing.id}">${esc(r.listing.address)}</option>`).join("");
+ $("fblist").innerHTML=(C.feedback||[]).map(f=>`<p>${f.created.slice(0,10)} · ${esc((R.results.find(r=>r.listing.id==f.listing_id)||{listing:{address:"General"}}).listing.address)}: ${esc(f.text)}</p>`).join("")}
+async function addFb(){await jpost(api("feedback"),{listing_id:$("fbl").value||null,text:$("fbtext").value,mark:$("fbmark").value||null});$("fbtext").value="";refresh()}
+async function propose(){$("proposals").innerHTML="Thinking...";const r=await j(api("feedback/propose"),{method:"POST"});$("proposals").innerHTML=`<h4>Proposed changes (apply in Profile)</h4>`+r.changes.map(c=>`<p><b>${esc(c.action)}</b> ${esc(c.criterion_name)}${c.new_weight?` → weight ${c.new_weight}`:""}${c.new_classification?` → ${esc(c.new_classification)}`:""}<br><span class="mut">${esc(c.reason)} ${c.client_quote?`“${esc(c.client_quote)}”`:""}</span></p>`).join("")}
+loadClients();
+</script></body></html>

@@ -1,0 +1,20 @@
+[
+ {"id":"mainprimary","name":"Primary bedroom on main level","definition":"Primary bedroom suite located on the entry level so daily living needs no stairs.","classification":"mandatory","weight":10,"source":"Consult notes","quote":"The primary bedroom must be on the main floor","overlap_group":"one-level",
+  "positive_phrases":["first-floor primary","first floor primary","main-level primary","main level primary","main-floor primary","first-floor owner's suite","main level owner's suite","primary suite on the main","first-floor master","primary on main"],
+  "negative_phrases":["all bedrooms are upstairs","all bedrooms upstairs","primary suite upstairs","primary bedroom upstairs","primary is upstairs"],
+  "alternatives":["first-floor bedroom","main-level bedroom","single-story","single story","one-level living","one level living","rancher","ranch-style","ranch style"],"rules":[]},
+ {"id":"budget","name":"Price at or under $750,000","definition":"List price within the firm $750k ceiling.","classification":"mandatory","weight":9,"source":"Consult notes","quote":"firm ceiling of $750,000","rules":[{"field":"price","op":"lte","value":750000}]},
+ {"id":"beds","name":"3+ bedrooms","definition":"Room for visiting children and grandchildren.","classification":"strong","weight":7,"source":"Consult notes","rules":[{"field":"bedrooms","op":"gte","value":3}]},
+ {"id":"garage","name":"Two-car garage","definition":"Garage for 2 cars, used partly for projects.","classification":"strong","weight":7,"source":"Consult notes","overlap_group":"shop",
+  "positive_phrases":["two-car garage","2-car garage","two car garage","oversized garage"],"negative_phrases":["no garage","carport only"],"rules":[{"field":"garage_spaces","op":"gte","value":2}]},
+ {"id":"workshop","name":"Workshop space","definition":"Dedicated space for woodworking projects.","classification":"moderate","weight":6,"source":"Consult notes","overlap_group":"shop",
+  "positive_phrases":["workshop","workbench","work bench","shop space","detached shop"],"alternatives":["oversized garage","bonus room off the garage"],"rules":[]},
+ {"id":"stepfree","name":"Step-free entry","definition":"Enter the home without steps.","classification":"strong","weight":8,"source":"Consult notes","overlap_group":"one-level",
+  "positive_phrases":["no-step entry","zero-step","step-free","level entry","ramp"],"negative_phrases":["steps up to the front door","stairs to the entry","flight of stairs to the front door"],"rules":[]},
+ {"id":"quiet","name":"Not on a busy road","definition":"Avoid busy road frontage and traffic noise.","classification":"deal_breaker","weight":8,"source":"Consult notes","quote":"we had enough of the traffic noise",
+  "positive_phrases":["cul-de-sac","quiet street","dead-end street","quiet lane"],"negative_phrases":["busy road","main road frontage","high-traffic","heavily traveled"],"rules":[]},
+ {"id":"aip","name":"Long-term aging-in-place suitability","definition":"Layout that can work for 20 years: wide halls, walk-in shower, main-level laundry.","classification":"inferred","weight":6,"explicit":false,"confirmed":false,"source":"AI inference from consult notes","overlap_group":"one-level",
+  "positive_phrases":["walk-in shower","main-level laundry","wide hallways","curbless shower"],"rules":[]},
+ {"id":"water","name":"Water access for kayaking","definition":"Deeded or community access to launch a kayak. Water views alone do not count.","classification":"nice_to_have","weight":4,"source":"Consult notes",
+  "positive_phrases":["community water access","deeded water access","kayak launch","boat launch","community pier","private dock"],"rules":[]}
+]
