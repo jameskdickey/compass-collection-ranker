@@ -17,21 +17,21 @@ from pydantic import BaseModel
 from .models import Listing
 
 SYNONYMS = {
-    "mls_number": ["mls", "mls #", "mls#", "mls number", "mls id", "listing id", "list number", "ml#", "listing number"],
+    "mls_number": ["mlsnumber", "mls", "mls #", "mls#", "mls number", "mls id", "listing id", "list number", "ml#", "listing number"],
     "address": ["address", "full address", "street address", "property address", "location"],
-    "price": ["price", "list price", "listing price", "current price", "asking price"],
+    "price": ["currentprice", "price", "list price", "listing price", "current price", "asking price"],
     "status": ["status", "listing status"],
     "bedrooms": ["beds", "bedrooms", "br", "bedrooms total", "# beds", "bed"],
     "bathrooms": ["total bath", "total baths", "baths", "bathrooms", "ba", "bathrooms total", "# baths", "bath"],
-    "sqft": ["sqft", "sq ft", "square feet", "square footage", "living area", "above grade finished area", "finished sqft", "size"],
-    "lot_acres": ["lot acres", "acres", "lot size acres", "lot size"],
-    "year_built": ["year built", "yr built", "built"],
-    "stories": ["stories", "levels", "number of stories", "# stories"],
-    "garage_spaces": ["garage spaces", "garage", "garage stalls", "# garage spaces", "parking garage spaces"],
-    "style": ["style", "architectural style", "property style", "design", "property subtype"],
-    "hoa": ["hoa", "hoa fee", "monthly hoa fees", "association", "hoa info", "association fee", "monthly fees"],
-    "remarks": ["remarks", "public remarks", "description", "property description", "marketing remarks"],
-    "agent_remarks": ["agent remarks", "private remarks", "agent only remarks", "broker remarks"],
+    "sqft": ["pr_totallivingarea", "abovegradefinishedsqft", "sqft", "sq ft", "square feet", "square footage", "living area", "above grade finished area", "finished sqft", "size"],
+    "lot_acres": ["lot acres", "acres", "pr_lotacres", "lot size acres", "lot size"],
+    "year_built": ["year built", "yearbuilt", "yr built", "built", "pr_yearbuilt"],
+    "stories": ["stories", "number of stories", "# stories", "pr_stories"],
+    "garage_spaces": ["garagespaces", "garage spaces", "garage", "garage stalls", "# garage spaces", "parking garage spaces"],
+    "style": ["style", "architectural style", "property style", "property subtype"],
+    "hoa": ["associationfee", "hoa", "hoa fee", "monthly hoa fees", "association", "hoa info", "association fee", "monthly fees"],
+    "remarks": ["publicremarks", "remarks", "public remarks", "description", "property description", "marketing remarks"],
+    "agent_remarks": ["agentremarks", "privateremarks", "agent remarks", "private remarks", "agent only remarks", "broker remarks"],
     "features": ["features", "interior features", "room descriptions", "amenities", "exterior features"],
     "photo_url": ["photo", "photo url", "image", "image url", "primary photo"],
     "listing_url": ["url", "link", "listing url", "listing link", "compass url"],
@@ -42,7 +42,15 @@ NUMERIC = {"price", "bedrooms", "bathrooms", "sqft", "lot_acres", "year_built", 
 
 
 def _clean_header(h: str) -> str:
-    return re.sub(r"[^a-z0-9# ]", "", h.lower()).strip()
+    return re.sub(r"[^a-z0-9#_ ]", "", h.lower()).strip()
+
+
+# Public-record owner details are personal data we never need for matching; drop them at import.
+DROP_PREFIXES = ("pr_owner",)
+
+
+def _dropped(h: str) -> bool:
+    return _clean_header(h).startswith(DROP_PREFIXES)
 
 
 def guess_mapping(headers: list[str]) -> dict[str, str]:
@@ -84,7 +92,7 @@ def row_to_listing(row: dict, mapping: dict[str, str]) -> Listing:
     data: dict = {}
     extra = []
     for k, v in row.items():
-        if k is None or v is None or str(v).strip() == "":
+        if k is None or v is None or str(v).strip() == "" or _dropped(str(k)):
             continue
         field = mapping.get(k)
         if field in NUMERIC:
@@ -104,12 +112,17 @@ def row_to_listing(row: dict, mapping: dict[str, str]) -> Listing:
         data["address"] = f"{data['address']}, {', '.join(parts)} {zs}".strip()
     if extra:
         data["features"] = (data.get("features", "") + "\n" + "\n".join(extra)).strip()
-    data["raw"] = {str(k): ("" if v is None else str(v)) for k, v in row.items() if k is not None}
+    data["raw"] = {str(k): ("" if v is None else str(v)) for k, v in row.items()
+                   if k is not None and not _dropped(str(k))}
     data["updated_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
     return Listing(**data)
 
 
 def read_table(filename: str, content: bytes) -> tuple[list[str], list[dict]]:
+    if filename.lower().endswith(".numbers"):  # Apple Numbers, read natively (optional dependency)
+        from numbers_parser import Document
+        table = Document(_tmpfile(content, ".numbers")).sheets[0].tables[0]
+        return _table_from_rows(table.rows(values_only=True))
     if filename.lower().endswith((".xlsx", ".xlsm")):
         import openpyxl
         wb = openpyxl.load_workbook(io.BytesIO(content), read_only=True, data_only=True)
@@ -138,9 +151,21 @@ def _table_from_rows(rows: list) -> tuple[list[str], list[dict]]:
         first = next((str(c).strip().lower() for c in r if c not in (None, "")), "")
         if first in SUMMARY_LABELS:
             continue
-        d = {h: (r[i] if i < len(r) else None) for i, h in enumerate(headers) if not h.startswith("col")}
+        d = {}
+        for i, h in enumerate(headers):
+            if h.startswith("col") or h in d:  # keep the first of duplicate column names
+                continue
+            d[h] = r[i] if i < len(r) else None
         out.append(d)
     return [h for h in headers if not h.startswith("col")], out
+
+
+def _tmpfile(content: bytes, suffix: str) -> str:
+    import tempfile
+    f = tempfile.NamedTemporaryFile(delete=False, suffix=suffix)
+    f.write(content)
+    f.close()
+    return f.name
 
 
 def import_table(filename: str, content: bytes, mapping: Optional[dict] = None) -> tuple[list[Listing], dict]:

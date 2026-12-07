@@ -7,3 +7,4 @@ openpyxl>=3.1
 pypdf>=4.0
 httpx>=0.27   # tests only (FastAPI TestClient)
 pytest>=8     # tests only
+numbers-parser>=4.10  # optional: Apple Numbers import

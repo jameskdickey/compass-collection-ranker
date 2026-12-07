@@ -130,3 +130,11 @@ def test_report_style_export_with_title_rows_and_summary(tmp_path):
     assert [l.mls_number for l in ls] == ["MDX1", "MDX2"]
     assert ls[0].address == "1 Test Way, Annapolis, MD 21401" and ls[0].lot_acres == 0.25
     assert ls[1].lot_acres == 0.047 and ls[0].bathrooms == 2
+
+
+def test_mixed_signals_are_flagged_not_resolved_silently():
+    from app.models import Criterion, Listing
+    c = Criterion(name="Basement", positive_phrases=["basement"], negative_phrases=["slab"])
+    l = Listing(address="x", remarks="Fully finished walk out basement.", features="Foundation: CrawlSpace,Slab")
+    e = RuleEvaluator().evaluate_one(l, c)
+    assert e.status == Status.probable_match and e.contradictions and e.confidence < 0.5

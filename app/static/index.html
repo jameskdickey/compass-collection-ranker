@@ -57,7 +57,7 @@ details summary{cursor:pointer}.small{font-size:12px}
 
 <section data-tab="Listings">
  <div class="grid2"><div class="panel"><h3>Import a batch</h3><p class="small mut">MLS CSV or Excel export of the Collection's listings, or an MLS PDF report.</p>
-  <div class="row"><input type="file" id="lfile" accept=".csv,.xlsx,.pdf"><button onclick="upload()">Import</button></div><div id="mapinfo" class="small mut"></div></div>
+  <div class="row"><input type="file" id="lfile" accept=".csv,.xlsx,.numbers,.pdf"><button onclick="upload()">Import</button></div><div id="mapinfo" class="small mut"></div></div>
   <div class="panel"><h3>Paste</h3><p class="small mut">Paste Collection or listing page text. AI splits it into listings; tick single to save as one listing as-is.</p>
   <textarea id="ptext"></textarea><div class="row"><input id="paddr" placeholder="Address (single)"><label><input type="checkbox" id="psingle"> single</label><button onclick="paste()">Add</button></div></div></div>
  <div class="panel"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Listings in this Collection</h3><button onclick="analyze()">Analyze all</button></div><div id="ltable"></div></div>

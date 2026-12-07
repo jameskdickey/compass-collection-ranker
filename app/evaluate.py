@@ -118,6 +118,10 @@ class RuleEvaluator:
                       hidden=True)
         if structured is False:
             return ev(Status.confirmed_non_match, 0.9, "Structured MLS fields do not satisfy this criterion.")
+        if negated and positives:  # mixed signals: flag, never silently pick one
+            lean = Status.probable_match if len(positives) >= len(negated) else Status.probable_non_match
+            return ev(lean, 0.45, "Listing information is contradictory; verify.", positives[0],
+                      contra=f"Also says: \"{negated[0][1]}\" ({negated[0][2]})", questions=q)
         if negated:
             return ev(Status.probable_non_match, 0.75, "Listing language contradicts this criterion.", negated[0])
         if positives:
